@@ -55,6 +55,8 @@ FRONT = 3.9                  # rear axle -> front bumper
 REAR = 1.0                   # rear axle -> rear bumper
 HALF_WIDTH = 1.0
 LIDAR_X = 3.91               # LiDAR position ahead of the rear axle
+LIDAR_HEIGHT = 0.32          # m, scan plane above the road surface (measured 0.32-0.36 in city_route.wbt)
+GROUND_KEEP = 0.8            # keep returns closer than 80 % of the distance where a beam meets the road
 MAX_STEER = 0.6              # rad (the PROTO allows 1.0)
 
 # Obstacles
@@ -186,6 +188,14 @@ class RouteDriver:
         right_n = np.abs(rr - np.roll(rr, -1)) < 0.5 + 0.05 * rr
         left_n[0] = right_n[-1] = False
         ok &= left_n | right_n
+        # the scan plane sits low (to see cones), so when the car pitches forward
+        # under braking it reaches the road a few tens of metres ahead. The roads are
+        # flat: with the inertial unit's pitch/roll we know where each beam meets the
+        # road, and anything at or beyond that distance is road surface.
+        roll, pitch = self.imu.getRollPitchYaw()[:2]
+        down = pitch * np.cos(self.beam_angles) - roll * np.sin(self.beam_angles)   # beam tilt
+        ground = np.where(down > 1e-4, LIDAR_HEIGHT / np.maximum(down, 1e-4), np.inf)
+        ok &= r < GROUND_KEEP * ground
         lx = LIDAR_X + r[ok] * np.cos(self.beam_angles[ok])
         ly = r[ok] * np.sin(self.beam_angles[ok])
         # the side beams graze our own front corners: drop points on the car itself

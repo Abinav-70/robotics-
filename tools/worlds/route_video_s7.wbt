@@ -620,7 +620,7 @@ BmwX5 {
   controller "<extern>"
   sensorsSlotFront [
     SickLms291 {
-      translation 0.06 0 -0.55   # ~0.3 m above the road: low enough to see traffic cones
+      translation 0.06 0 -0.42   # scan plane ~0.3 m above the road: low enough to see traffic cones
       resolution 360             # 0.5 degree steps: a thin cone gets 2+ beams
     }
   ]

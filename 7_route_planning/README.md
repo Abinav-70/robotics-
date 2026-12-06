@@ -107,6 +107,11 @@ hit any of them. Run these from the repository root:
   cones are only 0.47 m tall, so it looked straight over them. In `city_route.wbt` it is
   mounted about 0.3 m above the road and scans every 0.5° instead of every 1°, so a
   thin cone gets at least two beams.
+- A scan plane that low reaches the road when the car pitches forward under braking:
+  0.8° of pitch puts the road surface about 24 m ahead. That shows up as a fake wall
+  across the lane. The roads are flat, so the inertial unit's pitch and roll tell us
+  where each beam meets the road (`LIDAR_HEIGHT / tilt`), and returns at or beyond that
+  distance are dropped.
 - LiDAR points are turned into world coordinates and kept for 4 s in a 30 cm grid, so
   the car still knows about a barrel after it has passed out of the LiDAR's view and is
   beside the car. A cell counts only after 3 hits, and a lone beam with no neighbour at a
