@@ -106,15 +106,16 @@ traffic-light camera frame with its detections.
 
 [`../demo/route_blocked_road_light.mp4`](../demo/route_blocked_road_light.mp4) (the blocked-road
 scenario, played at 2× speed). The car turns left into road(8), which is closed by cones.
-It stops, waits, does a three-point turn, drives the detour and stops at a red light on
-the way. The small window in the corner is `display_th`: the traffic-light camera on the
+It stops, waits, does a three-point turn, drives the detour, stops at a red light on
+the way and steers around a cone in its lane just after the crossroads. The small window
+in the corner is `display_th`: the traffic-light camera on the
 left, and on the right the LiDAR obstacle points along the route with the chosen lane.
 
 To record it yourself (from the repository root, Linux, needs `ffmpeg` for Webots' movie export):
 
 ```bash
-ROUTE="-48,12" RECORD_FROM=0.5 RECORD_TO=79 MOVIE_SPEED=2 MOVIE_OUT=$PWD/demo/route.mp4 \
-  tools/run_sim.sh $PWD/tools/worlds/route_video_s7.wbt $PWD/7_route_planning/route_driver.py 81 /tmp/video.log fastview
+ROUTE="-48,12" RECORD_FROM=0.5 RECORD_TO=86 MOVIE_SPEED=2 MOVIE_OUT=$PWD/demo/route.mp4 \
+  tools/run_sim.sh $PWD/tools/worlds/route_video_s7.wbt $PWD/7_route_planning/route_driver.py 88 /tmp/video.log fastview
 ```
 
 ## Test scenarios
