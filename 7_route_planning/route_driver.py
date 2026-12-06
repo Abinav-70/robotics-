@@ -245,20 +245,27 @@ class RouteDriver:
         return obs[m]
 
     def sweep_blocked(self, obs, s_front, off):
-        """Obstacle points in the strip swept while shifting from self.offset to off.
+        """Obstacle points the car would hit while shifting from self.offset to off.
 
-        On the side we move away from, only the car body itself counts: moving
-        away from something that is already close only makes the gap bigger.
+        The shift is proportional to the distance driven (OFFSET_RATE), so for a
+        point d metres ahead of the bumper we know where the car will be when its
+        front reaches it (d) and when its rear has passed it (d + car length).
+        Points already beside the car only need to clear the body itself.
         """
-        cur = self.offset
-        if abs(off - cur) < 0.05:
+        cur, delta = self.offset, off - self.offset
+        if abs(delta) < 0.05 or len(obs) == 0:
             return obs[:0]
-        dist = abs(off - cur) / OFFSET_RATE + 2.0       # metres driven during the shift
-        if off > cur:                                   # moving left
-            lo, hi = cur - HALF_WIDTH, off + HALF_WIDTH + MARGIN
-        else:
-            lo, hi = off - HALF_WIDTH - MARGIN, cur + HALF_WIDTH
-        m = (obs[:, 0] > s_front - 1.0) & (obs[:, 0] < s_front + dist) & (obs[:, 1] > lo) & (obs[:, 1] < hi)
+        ds = obs[:, 0] - s_front
+        span = abs(delta) / OFFSET_RATE                # metres needed for the shift
+
+        def at(d):                                     # car offset when the front has driven d
+            return cur + np.sign(delta) * np.minimum(abs(delta), OFFSET_RATE * np.maximum(d, 0.0))
+
+        o1, o2 = at(ds), at(ds + FRONT + REAR)
+        lo, hi = np.minimum(o1, o2), np.maximum(o1, o2)
+        margin = np.where(ds > 0, MARGIN, 0.2)
+        m = ((ds > -(FRONT + REAR)) & (ds < span + 1.0) &
+             (obs[:, 1] > lo - HALF_WIDTH - margin) & (obs[:, 1] < hi + HALF_WIDTH + margin))
         return obs[m]
 
     def choose_offset(self, obs, s_car):
