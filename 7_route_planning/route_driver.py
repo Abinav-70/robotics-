@@ -281,6 +281,7 @@ class RouteDriver:
                 self.next_turn = key
                 committed = self.replan_keys(x, y, s_front, v)
                 self.turn_for_upcoming = committed is None
+                s_front = self.path.project(x, y)[1] + FRONT         # distances on the new path
                 entries = [e for e in self.path.intersection_entries if e["s"] > s_front - 1.0]
                 k = 0 if committed is None else 1
                 if committed is not None and entries:
