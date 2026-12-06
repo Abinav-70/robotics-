@@ -19,6 +19,7 @@ Optional environment variables:
   ROUTE="45,-20;-60,-105"   points to visit, in world metres (x,y;x,y;...)
   SIM_DURATION=120          stop the controller after 120 simulated seconds
   LOG_EVERY=2               print a status line every 2 simulated seconds
+  SAVE_LIGHT_IMAGES=dir     save every traffic-light camera frame (with detections) there
 """
 
 import math
@@ -63,6 +64,7 @@ MIN_HITS = 3                 # LiDAR frames a grid cell must be seen in to count
 MEMORY_TIME = 4.0            # s, remember LiDAR points (to drive past what is now beside us)
 STOP_GAP = 6.0               # m left between bumper and an obstacle we cannot pass
 OFFSET_RATE = 0.12           # m of sideways shift per metre driven (smooth lane change)
+OFFSET_HOLD = 2.0            # s to keep a chosen lane offset while it stays free (no flip-flop)
 
 # Blocked road recovery
 BLOCK_WAIT = 4.0             # s to wait in front of a blocked road before giving up on it
@@ -96,6 +98,9 @@ class RouteDriver:
 
         self.map = RoadMap(WORLD_FILE)
         self.goals = parse_route(os.environ.get("ROUTE")) or DEFAULT_ROUTE
+        self.save_light_dir = os.environ.get("SAVE_LIGHT_IMAGES")
+        if self.save_light_dir:
+            os.makedirs(self.save_light_dir, exist_ok=True)
         self.path = None
         self.idx = None                 # index of our position on the path
         self.blocked_segments = set()
@@ -107,6 +112,8 @@ class RouteDriver:
         self.memory = {}                # grid cell -> (time, x, y, times seen): recent LiDAR points
         self.steering = 0.0
         self.light = None               # debounced traffic light state
+        self.target_since = 0.0         # when target_offset last changed
+        self.light_turn = "straight"     # manoeuvre at the next light (picks the head to read)
         self.light_filter = traffic_light.LightFilter()
         self.lamps = []
         self.red_since = None
@@ -230,7 +237,12 @@ class RouteDriver:
             return self.light                 # no new image yet
         img = np.frombuffer(self.tl_cam.getImage(), np.uint8).reshape(
             self.tl_cam.getHeight(), self.tl_cam.getWidth(), 4)[:, :, :3]
-        state, self.lamps = traffic_light.detect(img)
+        state, self.lamps = traffic_light.detect(img, self.light_turn)
+        if self.save_light_dir:                    # debugging aid: SAVE_LIGHT_IMAGES=<folder>
+            out = img.copy()
+            for colour, lx, ly, _ in self.lamps:
+                cv2.circle(out, (int(lx), int(ly)), 6, (255, 255, 255), 1)
+            cv2.imwrite(os.path.join(self.save_light_dir, f"light_{self.car.getTime():07.1f}_{state}.png"), out)
         return self.light_filter.update(state)
 
     # ------------------------------------------------------------------
@@ -286,6 +298,8 @@ class RouteDriver:
                 continue
             if len(self.band_blocked(obs, s_car - REAR - 1.0, s_front + LOOKAHEAD, off)):
                 continue
+            if abs(off - self.target_offset) < 0.05 and self.car.getTime() - self.target_since < OFFSET_HOLD:
+                return off                                 # just chosen and still free: keep it
             cost += 0.15 * abs(off - self.target_offset)   # small penalty: don't flip-flop
             if best is None or cost < best[0]:
                 best = (cost, off)
@@ -306,6 +320,7 @@ class RouteDriver:
             self.light = None
             self.camera(False)
             return None, entry
+        self.light_turn = entry["turn"]
         self.light = self.read_traffic_light()
         now = self.car.getTime()
         if dist < 0.3 and self.light in (None, "green"):
@@ -393,6 +408,8 @@ class RouteDriver:
             stop_dist = blocked_at - STOP_GAP - s_front
             speed_limits.append(math.sqrt(2 * A_BRAKE * max(0.0, stop_dist)))
         else:
+            if abs(free_offset - self.target_offset) > 0.05:
+                self.target_since = t
             self.target_offset = free_offset
 
         # ---------------- traffic lights ----------------

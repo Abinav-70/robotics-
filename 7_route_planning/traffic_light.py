@@ -27,10 +27,17 @@ COLOURS = {
 }
 
 
-def detect(bgr):
+def detect(bgr, turn="straight"):
     """Return (state, lamps). state is 'red', 'amber', 'green' or None.
 
     lamps is a list of (colour, x, y, area) for drawing/debugging.
+
+    A big crossroads has several light heads on one arm: one for traffic going
+    straight or turning right, and a left-turn arrow further out over the left
+    lanes. Each head has exactly one lamp lit, and the arrow is red whenever
+    straight-on traffic has green. So we read only the head that is for us:
+    the rightmost lit lamp when going straight or right, the leftmost one when
+    turning left.
     """
     h_img = bgr.shape[0]
     top = bgr[: int(UPPER_PART * h_img)]
@@ -61,12 +68,8 @@ def detect(bgr):
 
     if not lamps:
         return None, lamps
-    # Safety first: any red (or amber) lamp facing us means stop.
-    colours = {c for c, *_ in lamps}
-    for state in ("red", "amber", "green"):
-        if state in colours:
-            return state, lamps
-    return None, lamps
+    ours = min(lamps, key=lambda l: l[1]) if turn == "left" else max(lamps, key=lambda l: l[1])
+    return ours[0], lamps
 
 
 class LightFilter:
