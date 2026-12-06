@@ -15,8 +15,15 @@ Every 10 ms control step:
 
 Run it (the car's controller field is "<extern>"):
   webots-controller --robot-name=vehicle route_driver.py
-Optional environment variables:
-  ROUTE="45,-20;-60,-105"   points to visit, in world metres (x,y;x,y;...)
+
+Two ways to tell the car where to go:
+  keyboard (default)   click the 3D view in Webots, then while the car drives:
+                         Left / Right / Up arrow   turn left / right / go straight at the next intersection
+                         Down arrow                turn around here (three-point turn)
+                         Space                     stop / drive on
+  ROUTE="45,-20;-60,-105"   drive to these points in order (world metres, x,y;x,y;...);
+                            the planner picks the turns
+Other optional environment variables:
   SIM_DURATION=120          stop the controller after 120 simulated seconds
   LOG_EVERY=2               print a status line every 2 simulated seconds
   SAVE_LIGHT_IMAGES=dir     save every traffic-light camera frame (with detections) there
@@ -27,7 +34,7 @@ import os
 
 import cv2
 import numpy as np
-from controller import Display
+from controller import Display, Keyboard
 from vehicle import Car
 
 import traffic_light
@@ -36,11 +43,10 @@ from road_map import RoadMap, wrap
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD_FILE = os.path.join(HERE, "..", "worlds", "city_route.wbt")
 
-# ---------------------------------------------------------------------------
-# The route: the car visits these points in order (world x, y in metres).
-# Each point is snapped to the nearest road; the planner picks the roads.
-# ---------------------------------------------------------------------------
-DEFAULT_ROUTE = [(-104.0, -60.0), (45.0, -20.0), (-25.0, 47.0)]
+# Keyboard driving: a turn chosen closer than this to the intersection (or while
+# already in it) is used for the intersection after it.
+TURN_COMMIT_DIST = 4.0       # m before the stop line
+TURN_COMMIT_TIME = 1.0       # s of driving before the stop line
 
 # Speeds (km/h)
 CRUISE_SPEED = 30.0
@@ -99,7 +105,16 @@ class RouteDriver:
         self.lidar_max = self.lidar.getMaxRange()
 
         self.map = RoadMap(WORLD_FILE)
-        self.goals = parse_route(os.environ.get("ROUTE")) or DEFAULT_ROUTE
+        self.goals = parse_route(os.environ.get("ROUTE"))
+        self.keys_mode = not self.goals             # no ROUTE given: you steer with the keyboard
+        self.keyboard = self.car.getKeyboard()
+        self.keyboard.enable(self.dt_ms)
+        self.keys_down = set()
+        self.key_script = parse_key_script(os.environ.get("KEY_SCRIPT"))   # automated tests only
+        self.next_turn = "straight"     # keyboard mode: turn to take at the next intersection
+        self.turn_for_upcoming = True   # False: next_turn is for the intersection after the one we are in
+        self.paused = False
+        self.prev_lane = None
         self.save_light_dir = os.environ.get("SAVE_LIGHT_IMAGES")
         if self.save_light_dir:
             os.makedirs(self.save_light_dir, exist_ok=True)
@@ -117,6 +132,7 @@ class RouteDriver:
         self.target_since = 0.0         # when target_offset last changed
         self.light_turn = "straight"     # manoeuvre at the next light (picks the head to read)
         self.light_filter = traffic_light.LightFilter()
+        self.light_key = None           # which approach self.light belongs to
         self.lamps = []
         self.red_since = None
         self.passed_entries = set()
@@ -149,6 +165,24 @@ class RouteDriver:
         print(line, flush=True)
 
     def plan(self, x, y, yaw):
+        if self.keys_mode:
+            path = self.plan_keys(x, y, yaw)
+        else:
+            path = self.plan_goals(x, y, yaw)
+        if path is None:
+            return None
+        self.use_path(path)
+        if not self.keys_mode:
+            self.event(f"route ({path.length:.0f} m): {path.describe()}")
+        return path
+
+    def use_path(self, path):
+        self.path, self.idx = path, 0          # every new path starts where the car is
+        self.lane_offset = -path.lane_width / 2          # inner lane on the right
+        if self.offset is None:
+            self.offset = self.target_offset = self.lane_offset
+
+    def plan_goals(self, x, y, yaw):
         remaining = self.remaining_goals()
         try:
             path = self.map.plan_route((x, y, yaw), remaining, self.blocked_segments)
@@ -157,15 +191,112 @@ class RouteDriver:
             return None
         if path is None:
             self.event("no route to the goal avoids the blocked roads")
-            return None
-        self.path, self.idx = path, 0          # we are at the start of the new route
-        self.passed_entries = set()
-        self.goal_count = len(remaining)
-        self.lane_offset = -path.lane_width / 2          # inner lane on the right
-        if self.offset is None:
-            self.offset = self.target_offset = self.lane_offset
-        self.event(f"route ({path.length:.0f} m): {path.describe()}")
         return path
+
+    def plan_keys(self, x, y, yaw, lane=None, committed=None):
+        """Keyboard mode: drive on from here, taking next_turn at the coming intersection.
+
+        lane: the lane we are on (default: find it from the pose). committed: the turn
+        already fixed for the intersection right ahead (too close to change it).
+        """
+        try:
+            if lane is None:
+                lane, idx = self.map.locate(x, y, yaw)
+            else:
+                idx = self.map.nearest_index(lane, x, y)
+        except ValueError as err:
+            self.event(f"planning failed: {err}")
+            return None
+        turns = ([committed] if committed else []) + [self.next_turn, "straight"]
+        path, taken = self.map.plan_turns(lane, idx, turns, self.blocked_segments)
+        k = 1 if committed else 0
+        if len(taken) > k and taken[k] != self.next_turn:
+            self.event(f"cannot turn {self.next_turn} at the next intersection: going {taken[k]}")
+        return path
+
+    def replan_keys(self, x, y, s_front, v):
+        """Re-plan after a key press or when we left an intersection."""
+        lane = self.path.lane_ids[self.idx]
+        committed = None
+        if not self.map.lanes[lane].is_connector:
+            entry = self.upcoming_entry(s_front)
+            if entry is not None and entry["s"] - s_front < max(TURN_COMMIT_DIST, v * TURN_COMMIT_TIME):
+                committed = entry["turn"]
+        path = self.plan_keys(x, y, 0.0, lane=lane, committed=committed)
+        if path is not None:
+            self.use_path(path)
+        return committed
+
+    def upcoming_entry(self, s_front):
+        ahead = [e for e in self.path.intersection_entries if e["s"] > s_front - 1.0]
+        return ahead[0] if ahead else None
+
+    # ------------------------------------------------------------------
+    # keyboard
+    # ------------------------------------------------------------------
+    def read_keys(self, t):
+        """Keys pressed since the last step (each press counts once)."""
+        now = set()
+        k = self.keyboard.getKey()
+        while k != -1:
+            now.add(k & Keyboard.KEY)
+            k = self.keyboard.getKey()
+        pressed = now - self.keys_down
+        self.keys_down = now
+        names = {Keyboard.LEFT: "left", Keyboard.RIGHT: "right", Keyboard.UP: "straight",
+                 Keyboard.DOWN: "turn around", ord(" "): "space"}
+        out = [names[k] for k in pressed if k in names]
+        while self.key_script and self.key_script[0][0] <= t:
+            out.append(self.key_script.pop(0)[1])
+        return out
+
+    def handle_keys(self, keys, x, y, yaw, s_front, v):
+        for key in keys:
+            if key == "space":
+                self.paused = not self.paused
+                self.event("stopped (space)" if self.paused else "driving on (space)")
+            elif key == "turn around":
+                if self.state in ("UTURN", "STUCK") or self.map.lanes[self.path.lane_ids[self.idx]].is_connector:
+                    self.event("cannot turn around here")
+                    continue
+                path = self.plan_keys(x, y, wrap(yaw + math.pi))
+                if path is not None:
+                    self.start_uturn(path, x, y, "you asked to turn around")
+            elif key != self.next_turn or not self.turn_for_upcoming:
+                self.next_turn = key
+                committed = self.replan_keys(x, y, s_front, v)
+                self.turn_for_upcoming = committed is None
+                where = "the next intersection" if committed is None else "the intersection after this one"
+                self.event(f"next turn: {key.upper()} at {where}")
+
+    def lane_changed(self, lane, x, y, s_front, v):
+        """Track entering/leaving intersections. Returns True if we re-planned."""
+        prev, self.prev_lane = self.prev_lane, lane
+        if prev is None or lane == prev:
+            return False
+        now_in = self.map.lanes[lane].is_connector
+        was_in = self.map.lanes[prev].is_connector
+        if now_in and not was_in:                          # driving into an intersection
+            if self.keys_mode:
+                turn, name = self.map.lanes[lane].turn, self.map.lanes[lane].intersection
+                if self.turn_for_upcoming:
+                    self.next_turn = "straight"            # the chosen turn is used up
+                self.turn_for_upcoming = True
+                self.event(f"turning {turn} at {name}; next turn: {self.next_turn.upper()}"
+                           f" (arrow keys to change)")
+        elif was_in and not now_in:                        # out of the intersection
+            self.passed_entries.clear()
+            if self.keys_mode:
+                self.replan_keys(x, y, s_front, v)         # extend the path past the next intersection
+                return True
+        return False
+
+    def start_uturn(self, new_path, x, y, why):
+        new_path.lane_offset = -new_path.lane_width / 2
+        self.uturn = {"phase": "forward", "start": (x, y), "frame": self.path, "new_path": new_path,
+                      "target_yaw": float(new_path.headings[min(20, len(new_path.headings) - 1)])}
+        self.passed_entries = set()
+        self.set_state("UTURN", f"three-point turn: {why}")
 
     def remaining_goals(self):
         if self.path is None:
@@ -318,7 +449,8 @@ class RouteDriver:
     def light_stop(self, s_front, v):
         """Distance-to-stop if a traffic light ahead says stop, else None."""
         upcoming = [e for e in self.path.intersection_entries
-                    if e["has_light"] and e["s"] > s_front - 1.0 and e["s"] not in self.passed_entries]
+                    if e["has_light"] and e["s"] > s_front - 1.0
+                    and (e["intersection"], e["incoming"]) not in self.passed_entries]
         if not upcoming:
             self.light = None
             self.camera(False)
@@ -331,10 +463,14 @@ class RouteDriver:
             self.camera(False)
             return None, entry
         self.light_turn = entry["turn"]
-        self.light = self.read_traffic_light()
+        seen = self.read_traffic_light()
+        key = (entry["intersection"], entry["incoming"])
+        if seen is None and self.light in ("red", "amber") and self.light_key == key:
+            seen = self.light          # lamp out of view (e.g. a roadside light right beside us): stay stopped
+        self.light, self.light_key = seen, key
         now = self.car.getTime()
         if dist < 0.3 and self.light in (None, "green"):
-            self.passed_entries.add(entry["s"])        # we are in the intersection: commit
+            self.passed_entries.add((entry["intersection"], entry["incoming"]))   # in it: commit
             return None, entry
         if self.light in ("red", "amber"):
             if self.light == "amber" and dist < v * v / (2 * 4.0):
@@ -344,7 +480,7 @@ class RouteDriver:
             if now - self.red_since > RED_TIMEOUT:
                 if dist < 0.5:
                     self.event(f"light stuck on red for {RED_TIMEOUT} s: treating it as a stop sign")
-                    self.passed_entries.add(entry["s"])
+                    self.passed_entries.add((entry["intersection"], entry["incoming"]))
                 return None, entry
             return dist, entry
         self.red_since = None
@@ -391,6 +527,23 @@ class RouteDriver:
         s_front = s_car + FRONT
         obs = self.obstacle_points(x, y, yaw, t)
 
+        # ---------------- keyboard + intersection bookkeeping ----------------
+        if self.state != "UTURN":
+            if self.keys_mode:
+                keys = self.read_keys(t)
+                if keys:
+                    self.handle_keys(keys, x, y, yaw, s_front, v)
+                    if self.state == "UTURN":
+                        return
+            if self.path is not p:                       # re-planned: find ourselves on the new path
+                p = self.path
+                self.idx, s_car, lateral = p.project(x, y, self.idx)
+                s_front = s_car + FRONT
+            if self.lane_changed(p.lane_ids[self.idx], x, y, s_front, v):
+                p = self.path
+                self.idx, s_car, lateral = p.project(x, y, self.idx)
+                s_front = s_car + FRONT
+
         # ---------------- U-turn manoeuvre ----------------
         if self.state == "UTURN":
             front_pts = self.lidar_front_min()
@@ -398,9 +551,10 @@ class RouteDriver:
             if result == "done":
                 self.memory.clear()
                 self.set_state("FOLLOW", "U-turn complete")
-                self.path = self.uturn["new_path"]
+                self.use_path(self.uturn["new_path"])
                 self.idx, _, lateral = self.path.project(x, y, 0)
                 self.offset, self.target_offset = lateral, self.lane_offset   # glide back into lane
+                self.prev_lane = self.path.lane_ids[self.idx]
                 return
             steer, kmh = result
             self.drive(steer, kmh)
@@ -471,22 +625,21 @@ class RouteDriver:
             closed = p.blocked_lane_at(blocked_at if blocked_at else s_front + 5.0)
             self.blocked_segments.add(closed)
             self.event(f"{closed} is blocked: planning a detour")
-            old_frame = p
-            try:
-                new_path = self.map.plan_route((x, y, wrap(yaw + math.pi)), self.remaining_goals(),
-                                               self.blocked_segments)
-            except ValueError as err:
-                self.event(f"detour planning failed: {err}")
-                new_path = None
+            if self.keys_mode:
+                new_path = self.plan_keys(x, y, wrap(yaw + math.pi))
+            else:
+                try:
+                    new_path = self.map.plan_route((x, y, wrap(yaw + math.pi)), self.remaining_goals(),
+                                                   self.blocked_segments)
+                except ValueError as err:
+                    self.event(f"detour planning failed: {err}")
+                    new_path = None
             if new_path is None:
                 self.set_state("STUCK", "no detour exists")
                 return
-            self.event(f"detour ({new_path.length:.0f} m): {new_path.describe()}")
-            new_path.lane_offset = -new_path.lane_width / 2
-            self.uturn = {"phase": "forward", "start": (x, y), "frame": old_frame, "new_path": new_path,
-                          "target_yaw": float(new_path.headings[min(20, len(new_path.headings) - 1)])}
-            self.passed_entries = set()
-            self.set_state("UTURN", "three-point turn")
+            if not self.keys_mode:
+                self.event(f"detour ({new_path.length:.0f} m): {new_path.describe()}")
+            self.start_uturn(new_path, x, y, "the road is blocked")
             return
 
         # ---------------- curves and goal ----------------
@@ -496,7 +649,9 @@ class RouteDriver:
         goal_dist = p.length - s_car
         speed_limits.append(math.sqrt(2 * A_BRAKE * max(0.0, goal_dist - 1.0)))
         if goal_dist < 1.5 and v < 0.5:
-            self.set_state("ARRIVED", "reached the last point of the route")
+            self.set_state("ARRIVED", "end of the road" if self.keys_mode else "reached the last point of the route")
+        if self.paused:
+            speed_limits.append(0.0)
 
         target_v = max(0.0, min(speed_limits))
 
@@ -518,9 +673,11 @@ class RouteDriver:
         self.drive(steer, target_v * 3.6, brake)
 
         if self.log_every and t >= self.log_next:
-            self.log_next += self.log_every
+            while self.log_next <= t:
+                self.log_next += self.log_every
             print(f"t={t:6.1f}s pos=({x:7.1f},{y:7.1f}) v={v * 3.6:5.1f}km/h s={s_car:6.1f}/{p.length:.0f}m "
-                  f"offset={self.offset:+.1f} light={self.light} state={self.state}", flush=True)
+                  f"offset={self.offset:+.1f} light={self.light} state={self.state}"
+                  + (f" next={self.next_turn}" if self.keys_mode else ""), flush=True)
         if self.steps % 10 == 0:
             self.draw(obs, s_car)
 
@@ -571,6 +728,10 @@ class RouteDriver:
                   "UTURN": (255, 0, 255), "RED_LIGHT": (255, 0, 0), "ARRIVED": (255, 255, 255),
                   "STUCK": (128, 0, 0)}.get(self.state, (255, 255, 255))
         canvas[:4, :] = colour
+        if self.keys_mode:
+            label = "STOPPED" if self.paused else f"NEXT: {self.next_turn.upper()}"
+            cv2.putText(canvas, label, (4, h - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3)
+            cv2.putText(canvas, label, (4, h - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
         ref = d.imageNew(canvas.tobytes(), Display.RGB, w, h)
         d.imagePaste(ref, 0, 0, False)
         d.imageDelete(ref)
@@ -578,6 +739,12 @@ class RouteDriver:
     def run(self):
         sim_duration = float(os.environ.get("SIM_DURATION", "0"))
         self.log_every = float(os.environ.get("LOG_EVERY", "0"))
+        if self.keys_mode:
+            print("Keyboard driving: click the 3D view, then use the arrow keys.\n"
+                  "  Left / Right / Up : turn left / right / go straight at the next intersection\n"
+                  "  Down              : turn around (three-point turn)\n"
+                  "  Space             : stop / drive on\n"
+                  "(set ROUTE=\"x,y;x,y\" instead to let the planner drive to points)", flush=True)
         while self.car.step() != -1:
             self.steps += 1
             self.step()
@@ -585,6 +752,19 @@ class RouteDriver:
                 break
         x, y, _ = self.pose()
         print(f"DONE t={self.car.getTime():.1f}s state={self.state} pos=({x:.1f},{y:.1f})", flush=True)
+
+
+def parse_key_script(text):
+    """KEY_SCRIPT="12:left;40:space" presses keys at those simulated times (for tests)."""
+    if not text:
+        return []
+    out = []
+    for item in text.split(";"):
+        if item.strip():
+            when, key = item.split(":")
+            key = key.strip().lower()
+            out.append((float(when), {"up": "straight", "down": "turn around"}.get(key, key)))
+    return sorted(out)
 
 
 def parse_route(text):

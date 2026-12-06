@@ -11,10 +11,11 @@ intersection with lights is coming up.
 import cv2
 import numpy as np
 
-UPPER_PART = 0.68          # ignore the bottom 32 % of the image (road, markings)
+UPPER_PART = 0.56          # only look above the horizon: lamps hang higher than the camera,
+                           # road markings and cones are below it
 LEFT_SKIP = 0.20           # ignore the left 20 %: with right-hand traffic our lights
                            # hang over the road or stand on the right
-MIN_AREA, MAX_AREA = 2, 90  # lamp size in pixels (480x300 camera, ~5-40 m away)
+MIN_AREA, MAX_AREA = 2, 90  # lamp size in pixels (640x400 camera, 80 deg wide, ~5-35 m away)
 MAX_ASPECT = 2.6           # lamps are round-ish, not long stripes
 RING = 3                   # pixels around the blob that must be dark housing
 MAX_RING_BRIGHTNESS = 120  # mean V (0-255) of that ring

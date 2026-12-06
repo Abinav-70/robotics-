@@ -220,6 +220,47 @@ class RoadMap:
         path.goals = list(goals)
         return path
 
+    def nearest_index(self, lane_id, x, y):
+        pts = self.lanes[lane_id].points
+        return int(np.argmin(np.hypot(pts[:, 0] - x, pts[:, 1] - y)))
+
+    def available_turns(self, lane_id, blocked=()):
+        """Turns ('left', 'straight', 'right') possible at the end of a road lane."""
+        return [self.lanes[n].turn for n in self.next[lane_id]
+                if self.lanes[n].is_connector and not self.is_blocked(n, blocked)]
+
+    def plan_turns(self, lane_id, idx, turns, blocked=()):
+        """Drive on from (lane_id, idx), taking `turns` at the next intersections in order.
+
+        Used for keyboard driving: there is no destination, only the turn the driver
+        picked for each coming intersection. If a turn is not possible there (or that
+        road is closed) we go straight, else right, else left. Roads that simply join
+        without an intersection need no turn. The path ends one road after the last turn.
+        Returns (path, turns actually taken).
+        """
+        pieces = [(lane_id, idx, len(self.lanes[lane_id].points))]
+        cur, turns, taken = lane_id, list(turns), []
+        for _ in range(40):                                # safety limit
+            options = [n for n in self.next[cur] if not self.is_blocked(n, blocked)]
+            if not options:
+                break                                       # dead end
+            if self.lanes[cur].is_connector or not self.lanes[options[0]].is_connector:
+                cur = options[0]                            # leave the intersection / roads just join
+            else:
+                if not turns:
+                    break
+                want = turns.pop(0)
+                by_turn = {self.lanes[n].turn: n for n in options}
+                for t in (want, "straight", "right", "left"):
+                    if t in by_turn:
+                        cur = by_turn[t]
+                        taken.append(t)
+                        break
+            pieces.append((cur, 0, len(self.lanes[cur].points)))
+        path = Path(self, pieces)
+        path.goals = []
+        return path, taken
+
     def is_blocked(self, lane_id, blocked):
         """blocked holds lane ids (one direction) or segment names (whole road)."""
         lane = self.lanes[lane_id]

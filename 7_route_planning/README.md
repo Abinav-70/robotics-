@@ -1,13 +1,15 @@
 # Module 7 — Route planning, blocked-road recovery and traffic lights
 
-`route_driver.py` drives the BMW X5 in `worlds/city_route.wbt` along a route **you
-choose** (a list of points to visit). Module 6 could only follow the yellow line
-wherever it went. This one:
+`route_driver.py` drives the BMW X5 in `worlds/city_route.wbt` in its right-hand lane,
+going where **you** tell it. Module 6 could only follow the yellow line wherever it went.
+This one:
 
-1. **Follows a GPS route.** It reads the road network from the `.wbt` file, plans the
-   shortest legal route through the intersections (right-hand traffic) and drives it
-   with pure-pursuit steering. LiDAR obstacle avoidance from module 6 is still on: the
-   car changes lane or overtakes using the other side of the road when it is free.
+1. **Drives where you choose.** It reads the road network from the `.wbt` file and
+   drives with pure-pursuit steering, keeping to the right (right-hand traffic). You
+   either **steer it with the arrow keys** (pick left, right or straight for the next
+   intersection while it drives) or give it **points to visit** and let it plan the
+   shortest route. LiDAR obstacle avoidance from module 6 is still on: the car changes
+   lane, or overtakes using the other side of the road when it is free.
 2. **Recovers from a blocked road.** If every lane is blocked (cones, barrels, a closed
    road), it stops, waits 4 s, marks that lane as closed, does a three-point turn
    (it drives in reverse) and plans a detour.
@@ -32,7 +34,8 @@ wherever it went. This one:
 | `route_driver.py` | The controller: localisation, obstacle handling, state machine, steering and speed |
 | `road_map.py` | Reads `StraightRoadSegment`, `CurvedRoadSegment` and `RoadIntersection` nodes from the world file, builds the lanes and the turns through each intersection, and plans routes with Dijkstra |
 | `traffic_light.py` | Finds lit traffic-light lamps in a camera image (bright, saturated, small, inside a dark housing) |
-| `../worlds/city_route.wbt` | `city.wbt` plus an inertial unit, a forward camera `tl_camera` for the lights, and the LiDAR mounted lower (see below) |
+| `../worlds/city_route.wbt` | `city.wbt` plus an inertial unit, a wide forward camera `tl_camera` for the lights, the LiDAR mounted lower (see below), and obstacles placed in the driving lanes |
+| `../tools/make_route_worlds.py` | Rebuilds the test worlds in `tools/worlds/` from `city_route.wbt`; run it after you edit that world |
 
 ## Run it
 
@@ -43,13 +46,38 @@ The car's `controller` field is `<extern>`, so the script runs outside Webots:
 3. From this folder run:
    - Linux/macOS: `$WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py`
    - Windows: `"C:\Program Files\Webots\msys64\mingw64\bin\webots-controller.exe" --robot-name=vehicle route_driver.py`
-4. Press Play.
+4. Press Play. The car starts driving straight on.
 
-### Choose the route
+### Steer it with the keyboard (default)
+
+Click once in the 3D view of Webots so it receives the keys, then while the car drives:
+
+| Key | What the car does |
+|---|---|
+| ← Left arrow | turn **left** at the next intersection |
+| → Right arrow | turn **right** at the next intersection |
+| ↑ Up arrow | go **straight** at the next intersection (the default) |
+| ↓ Down arrow | **turn around** now (three-point turn) |
+| Space | **stop** / drive on |
+
+- The choice is for the next intersection ahead. When the car has taken it, the choice
+  goes back to straight. The console prints `next turn: LEFT at the next intersection`,
+  and the display shows `NEXT: LEFT`.
+- If you press when the car is less than about 4 m (or 1 s) from the intersection, or
+  already in it, the choice is used at the intersection after that one.
+- If the turn is not possible there, or the road is closed, the car goes straight, or
+  else right, or else left, and tells you so.
+- Obstacles, traffic lights and blocked roads are handled the same way as in route mode.
+  A blocked road makes the car turn around and carry on.
+
+This city has two intersections (the big crossroads with lights at (45, −45) and
+intersection(1) at (−45, 45)). The roads between them are long loops, so there is time
+to choose.
+
+### Or give it points to visit
 
 Set `ROUTE` to the points to visit, in world metres (`x,y;x,y;...`). Each point is snapped
-to the nearest road and the planner chooses the roads in between. Without `ROUTE` the
-car uses `DEFAULT_ROUTE` at the top of `route_driver.py`.
+to the nearest road and the planner chooses the roads and turns in between.
 
 ```bash
 ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py
@@ -66,7 +94,8 @@ traffic-light camera frame with its detections.
 
 ### What you see
 
-- **Console:** the planned route, then one line for every state change, for example
+- **Console:** the planned route (route mode) or your turn choices (keyboard mode), then one
+  line for every state change, for example
   `[ 62.9s] FOLLOW -> RED_LIGHT (red light at road intersection)` or
   `[ 13.0s] road(7)->road(8)+ is blocked: planning a detour`.
 - **Display `display_th`:** on the left, the traffic-light camera with detected lamps
@@ -99,7 +128,11 @@ hit any of them. Run these from the repository root:
 | Long route, 614 m | `ROUTE="45,-20;-104,0" tools/run_sim.sh $PWD/tools/worlds/route_eval.wbt $PWD/7_route_planning/route_driver.py 150 /tmp/long.log` | Changes lane around the barrels on road(1) and road(2), crosses both lit intersections (stops if red), arrives after about 100 s with 0 hits |
 | Traffic light, straight | `ROUTE="45,-10" tools/run_sim.sh $PWD/tools/worlds/route_eval_s4.wbt $PWD/7_route_planning/route_driver.py 35 /tmp/light.log` | Stops at red at 6 s, goes when green at 11 s |
 | Traffic light, left turn | `ROUTE="10,-42" tools/run_sim.sh $PWD/tools/worlds/route_eval_s4.wbt $PWD/7_route_planning/route_driver.py 50 /tmp/left.log` | Waits for the green left-turn arrow (about 35 s) |
-| Blocked road | `ROUTE="-48,12" tools/run_sim.sh $PWD/tools/worlds/route_eval_s7.wbt $PWD/7_route_planning/route_driver.py 120 /tmp/blocked.log` | Turns left into road(8), which is closed by cones → stops 6 m before them → after 4 s, U-turn → 280 m detour (with a red light on the way) → arrives at 77 s, 0 hits |
+| Blocked road | `ROUTE="-48,12" tools/run_sim.sh $PWD/tools/worlds/route_eval_s7.wbt $PWD/7_route_planning/route_driver.py 120 /tmp/blocked.log` | Turns left into road(8), which is closed by cones → stops 6 m before them → after 4 s, U-turn → 280 m detour past the cones in its lane on roads 10, 9 and 8 (with a red light on the way) → arrives, 0 hits |
+| Keyboard | `KEY_SCRIPT="1:right;20:left;30:space;34:space;45:down" tools/run_sim.sh $PWD/tools/worlds/route_eval_s7.wbt $PWD/7_route_planning/route_driver.py 90 /tmp/keys.log` | Waits at the road(7) light, turns right at intersection(1), stops and drives on (space), turns around (down) |
+
+`KEY_SCRIPT` presses keys at the given simulated times. It exists only so that keyboard
+driving can be tested without a person at the keyboard.
 
 ## How it works
 
@@ -150,6 +183,12 @@ hit any of them. Run these from the repository root:
 ### Traffic lights (`traffic_light.py`)
 - The camera is only switched on within 45 m of an approach that the map says has a
   light. Images are read 10 times per second.
+- The camera is wide (80°). The light at intersection(1) stands on the far right corner,
+  about 30° to the side when the car waits at the stop line. A narrower camera lost it
+  there, so the car could not see it turn green. Lamps are only searched above the
+  horizon: lights hang higher than the camera, while cones and road markings are below.
+- Once red has been seen for an approach, it stays red until green is actually seen,
+  even if the lamp briefly leaves the image.
 - A lit lamp is a small, very bright and saturated blob of red, amber or green inside a
   dark ring (the lamp housing). The ring check rejects red stripes on buildings and signs.
 - The big crossroads has a straight-on light head and a **left-turn arrow head** on the
@@ -174,6 +213,16 @@ hit any of them. Run these from the repository root:
 | `STOP_GAP` | Distance kept from an obstacle we cannot pass |
 | `BLOCK_WAIT` | How long to wait before giving up on a blocked road |
 | `LIGHT_RANGE`, `RED_TIMEOUT` | Where light detection starts; when a red light counts as broken |
+
+## Obstacles in `city_route.wbt`
+
+`city.wbt` was built for module 6, where the car drives on the yellow line, so most cones
+stand on the centre line. In module 7 the car drives in the right-hand lane, 2.7 m from
+the line, so those cones were never in its way. In `city_route.wbt`, the cones along
+roads 8, 9 and 10 and the barrel on road 3 are now in the lane that is actually driven.
+The barrel cluster on road 9 is mirrored onto the other side of the road, and two barrels
+were added on roads 12 and 14. The cones that close road 8 (southbound) and road 10
+(eastbound) are unchanged. `city.wbt` itself is untouched, so module 6 still works.
 
 ## Limitations
 

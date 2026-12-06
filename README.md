@@ -292,17 +292,19 @@ avoid, emergency stop, line lost. Demo: [`demo/lap_lane_follow_avoid.mp4`](demo/
 
 **Path:** `7_route_planning/` · details in its [README](7_route_planning/README.md)
 
-The car drives to points **you choose** instead of just following the line:
+The car drives in its right-hand lane wherever **you** tell it, instead of just following the line:
 
 | Feature | How |
 |---|---|
-| GPS route following | Reads the roads and intersections from `worlds/city_route.wbt`, plans the shortest legal route with Dijkstra, steers with pure pursuit, and still changes lane around obstacles |
+| Keyboard driving (default) | While it drives, press ← / → / ↑ in the Webots window to choose left / right / straight at the next intersection, ↓ to turn around, Space to stop or go |
+| GPS route following | Give points to visit (`ROUTE="x,y;x,y"`). It reads the roads and intersections from `worlds/city_route.wbt`, plans the shortest legal route with Dijkstra, steers with pure pursuit, and still changes lane around obstacles |
 | Blocked-road recovery | If no lane is free, it stops, waits 4 s, closes that road in its map, does a three-point turn and drives a detour |
 | Traffic lights | A second camera reads the light for the car's own manoeuvre (straight/right or the left-turn arrow). The car stops on red and goes on green |
 
 ```bash
 cd 7_route_planning
-ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py
+$WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py                          # keyboard
+ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py    # points
 ```
 
 Demo: [`demo/route_blocked_road_light.mp4`](demo/route_blocked_road_light.mp4).
