@@ -47,6 +47,7 @@ WORLD_FILE = os.path.join(HERE, "..", "worlds", "city_route.wbt")
 # already in it) is used for the intersection after it.
 TURN_COMMIT_DIST = 4.0       # m before the stop line
 TURN_COMMIT_TIME = 1.0       # s of driving before the stop line
+SLOW_TURN_CHANGE = 2.0       # m/s; slower than this (e.g. stopped at a light) the turn can still change
 
 # Speeds (km/h)
 CRUISE_SPEED = 30.0
@@ -210,9 +211,20 @@ class RouteDriver:
         turns = ([committed] if committed else []) + [self.next_turn, "straight"]
         path, taken = self.map.plan_turns(lane, idx, turns, self.blocked_segments)
         k = 1 if committed else 0
-        if len(taken) > k and taken[k] != self.next_turn:
-            self.event(f"cannot turn {self.next_turn} at the next intersection: going {taken[k]}")
+        if len(taken) > k and taken[k] != self.next_turn and len(path.intersection_entries) > k:
+            entry = path.intersection_entries[k]
+            self.event(f"cannot turn {self.next_turn} at {entry['intersection']}: "
+                       f"{self.turn_problem(entry['incoming'], self.next_turn)}; going {taken[k]}")
         return path
+
+    def turn_problem(self, incoming, turn):
+        """Why `turn` cannot be taken from lane `incoming` (for the console)."""
+        options = [n for n in self.map.next[incoming]
+                   if self.map.lanes[n].is_connector and self.map.lanes[n].turn == turn]
+        if not options:
+            return f"there is no {turn} turn there"
+        where = "straight ahead" if turn == "straight" else f"to the {turn}"
+        return f"the road {where} was found closed earlier"
 
     def replan_keys(self, x, y, s_front, v):
         """Re-plan after a key press or when we left an intersection."""
@@ -220,7 +232,10 @@ class RouteDriver:
         committed = None
         if not self.map.lanes[lane].is_connector:
             entry = self.upcoming_entry(s_front)
-            if entry is not None and entry["s"] - s_front < max(TURN_COMMIT_DIST, v * TURN_COMMIT_TIME):
+            # moving: too late to swing into another turn in the last metres. Stopped or
+            # crawling (e.g. waiting at a red light) the car can still take any turn.
+            limit = max(TURN_COMMIT_DIST, v * TURN_COMMIT_TIME) if v > SLOW_TURN_CHANGE else 0.0
+            if entry is not None and entry["s"] - s_front < limit:
                 committed = entry["turn"]
         path = self.plan_keys(x, y, 0.0, lane=lane, committed=committed)
         if path is not None:
@@ -266,8 +281,16 @@ class RouteDriver:
                 self.next_turn = key
                 committed = self.replan_keys(x, y, s_front, v)
                 self.turn_for_upcoming = committed is None
-                where = "the next intersection" if committed is None else "the intersection after this one"
-                self.event(f"next turn: {key.upper()} at {where}")
+                entries = [e for e in self.path.intersection_entries if e["s"] > s_front - 1.0]
+                k = 0 if committed is None else 1
+                if committed is not None and entries:
+                    self.event(f"too close to {entries[0]['intersection']} to change the turn: "
+                               f"going {committed} there")
+                if len(entries) > k and entries[k]["turn"] == key:
+                    self.event(f"next turn: {key.upper()} at {entries[k]['intersection']}, "
+                               f"{entries[k]['s'] - s_front:.0f} m ahead")
+                elif len(entries) <= k:
+                    self.event(f"next turn: {key.upper()} at the next intersection")
 
     def lane_changed(self, lane, x, y, s_front, v):
         """Track entering/leaving intersections. Returns True if we re-planned."""
