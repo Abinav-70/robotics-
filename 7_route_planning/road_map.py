@@ -358,8 +358,20 @@ class Path:
         for lid, a, b in pieces:
             lane = road_map.lanes[lid]
             chunk = lane.points[a:b]
-            if pts and len(chunk) and np.linalg.norm(chunk[0] - pts[-1]) < 0.05:
-                chunk = chunk[1:]
+            if pts and len(chunk):
+                # where two lanes join, their end points can overlap or sit a few cm
+                # apart sideways; a 10 cm jog reads as a hairpin to the curve speed
+                # limit, so skip new points that are close to or behind the last one
+                last = np.asarray(pts[-1])
+                h = math.atan2(*(last - pts[-2])[::-1]) if len(pts) > 1 else None
+                k = 0
+                while k < len(chunk) - 1:
+                    d = chunk[k] - last
+                    behind = h is not None and math.cos(h) * d[0] + math.sin(h) * d[1] < 0.3
+                    if np.hypot(*d) >= 0.3 and not behind:
+                        break
+                    k += 1
+                chunk = chunk[k:]
             pts.extend(chunk)
             lane_of_point.extend([lid] * len(chunk))
         self.points = np.array(pts)
@@ -370,8 +382,11 @@ class Path:
         self.headings = np.append(np.arctan2(d[:, 1], d[:, 0]), math.atan2(d[-1, 1], d[-1, 0]))
         self.length = float(self.s[-1])
         # curvature (1/m) for speed planning
-        dh = np.array([wrap(h) for h in np.diff(self.headings)])
-        self.curvature = np.abs(np.append(dh / np.maximum(seg_len, 1e-6), 0.0))
+        # heading change over the next 2 m of road: a sideways jog of a few cm where
+        # two lanes join turns one way then back, and cancels out; real bends remain
+        j = np.minimum(np.searchsorted(self.s, self.s + 2.0), len(self.s) - 1)
+        dh = np.array([wrap(h) for h in self.headings[j] - self.headings])
+        self.curvature = np.abs(dh) / np.maximum(self.s[j] - self.s, 0.5)
         self.road_map = road_map
         self.lanes_in_order = [lid for lid, _, _ in pieces]
         self.segments = [road_map.lanes[lid].segment for lid in self.lanes_in_order]
