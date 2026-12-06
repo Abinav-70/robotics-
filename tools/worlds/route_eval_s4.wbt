@@ -162,7 +162,7 @@ DEF GROUND Solid {
 }
 CurvedRoadSegment {
   translation -64.5 4.5 0.02
-  rotation 0 0 1 0.873
+  rotation 0 0 1 1.5708
   id "0"
   startJunction "25"
   endJunction "17"
@@ -579,7 +579,7 @@ StraightRoadSegment {
 }
 CurvedRoadSegment {
   translation -4.5 64.5 0.02
-  rotation 0 0 1 0.873
+  rotation 0 0 1 1.5708
   name "road(15)"
   id "15"
   startJunction "17"
@@ -850,7 +850,7 @@ CyberboticsTower {
 }
 BigGlassTower {
   translation 68.6779 -9.29537 0
-  rotation 0 0 1 0.873
+  rotation 0 0 1 1.5708
 }
 Auditorium {
   translation -63.9296 -61.9719 0
@@ -858,7 +858,7 @@ Auditorium {
 }
 Museum {
   translation -0.191182 -68.6571 0
-  rotation 0 0 1 0.873
+  rotation 0 0 1 1.5708
 }
 ResidentialBuilding {
   translation -69.274 -1.81329 0
@@ -1016,11 +1016,11 @@ CautionSign {
 }
 OrderSign {
   translation -45.1363 34.6769 0
-  rotation 0 0 1 0.873
+  rotation 0 0 1 1.5708
 }
 OrderSign {
   translation -55.4085 34.1742 0
-  rotation 0 0 1 0.873
+  rotation 0 0 1 1.5708
   name "order sign(1)"
 }
 OrderSign {
@@ -1064,7 +1064,7 @@ StopSign {
 }
 YieldSign {
   translation -55.468 66.4958 0
-  rotation 0 0 1 0.873
+  rotation 0 0 1 1.5708
 }
 SpeedLimitSign {
   translation -113.192 20.4404 0

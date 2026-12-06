@@ -402,3 +402,20 @@ class Path:
                 names.append(label)
                 last = label
         return " -> ".join(names)
+
+
+if __name__ == "__main__":
+    # Print the lanes so you can pick route points:  python road_map.py [world.wbt]
+    import os
+    import sys
+    world = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "worlds", "city_route.wbt")
+    m = RoadMap(world)
+    print(f"{'lane':12s} {'from (x, y)':>18s} {'to (x, y)':>18s} {'length':>7s}  traffic light")
+    for lid, lane in sorted(m.lanes.items()):
+        if lane.is_connector:
+            continue
+        (x0, y0), (x1, y1) = lane.points[0], lane.points[-1]
+        light = "yes" if lid in m.lit_lanes else ""
+        print(f"{lid:12s} ({x0:7.1f}, {y0:7.1f})  ({x1:7.1f}, {y1:7.1f}) {lane.length:6.0f}m  {light}")
+    print("\nintersections:", ", ".join(f"{n} at ({c[0]:.0f}, {c[1]:.0f})" for n, c in m.intersections.items()))
