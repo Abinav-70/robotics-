@@ -81,7 +81,7 @@ hit any of them. Run these from the repository root:
 
 | Scenario | Command | What happens |
 |---|---|---|
-| Long route, 614 m | `ROUTE="45,-20;-104,0" tools/run_sim.sh $PWD/tools/worlds/route_eval.wbt $PWD/7_route_planning/route_driver.py 190 /tmp/long.log` | Avoids 3 barrels with 0 hits, stops at a red light, drives on at green, arrives |
+| Long route, 614 m | `ROUTE="45,-20;-104,0" tools/run_sim.sh $PWD/tools/worlds/route_eval.wbt $PWD/7_route_planning/route_driver.py 150 /tmp/long.log` | Changes lane around the barrels on road(1) and road(2), crosses both lit intersections (stops if red), arrives after about 100 s with 0 hits |
 | Traffic light, straight | `ROUTE="45,-10" tools/run_sim.sh $PWD/tools/worlds/route_eval_s4.wbt $PWD/7_route_planning/route_driver.py 35 /tmp/light.log` | Stops at red at 6 s, goes when green at 11 s |
 | Traffic light, left turn | `ROUTE="10,-42" tools/run_sim.sh $PWD/tools/worlds/route_eval_s4.wbt $PWD/7_route_planning/route_driver.py 50 /tmp/left.log` | Waits for the green left-turn arrow (about 35 s) |
 | Blocked road | `ROUTE="-48,12" tools/run_sim.sh $PWD/tools/worlds/route_eval_s7.wbt $PWD/7_route_planning/route_driver.py 120 /tmp/blocked.log` | Turns left into road(8), which is closed by cones → stops 6 m before them → after 4 s, U-turn → 280 m detour (with a red light on the way) → arrives at 77 s, 0 hits |

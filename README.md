@@ -29,6 +29,8 @@
   - [Module 3 — Road Sign Classification](#module-3--road-sign-classification)
   - [Module 4 — Collision Avoidance](#module-4--collision-avoidance)
   - [Module 5 — Behavioral Cloning](#module-5--behavioral-cloning)
+  - [Module 6 — Lane Following + Obstacle Avoidance](#module-6--lane-following--obstacle-avoidance)
+  - [Module 7 — Route Planning, Blocked Roads, Traffic Lights](#module-7--route-planning-blocked-roads-traffic-lights)
 - [Project Structure](#project-structure)
 
 ---
@@ -76,6 +78,8 @@ The pipeline covers:
 | **3** | Road Sign Classification | HOG features, SVM, CNN (TensorFlow) |
 | **4** | Collision Avoidance | 2D LiDAR processing, reactive control |
 | **5** | Behavioral Cloning | Dataset collection, CNN training, autonomous driving |
+| **6** | Lane Following + Obstacle Avoidance | Camera lane PID + LiDAR corridor check in one state machine |
+| **7** | Route Planning, Blocked Roads, Traffic Lights | Road map from the world file, Dijkstra, pure pursuit, U-turn + detour, camera light detection |
 
 ---
 
@@ -274,6 +278,37 @@ Input (64×128×3)
 
 ---
 
+### Module 6 — Lane Following + Obstacle Avoidance
+
+**Path:** `6_lane_follow_obstacle_avoidance/` · details in its [README](6_lane_follow_obstacle_avoidance/README.md)
+
+One controller (`lane_follow_avoid.py`) that follows the yellow line with the camera and a PID
+(Module 2) and steers around obstacles found by the LiDAR (Module 4). States: follow lane,
+avoid, emergency stop, line lost. Demo: [`demo/lap_lane_follow_avoid.mp4`](demo/lap_lane_follow_avoid.mp4).
+
+---
+
+### Module 7 — Route Planning, Blocked Roads, Traffic Lights
+
+**Path:** `7_route_planning/` · details in its [README](7_route_planning/README.md)
+
+The car drives to points **you choose** instead of just following the line:
+
+| Feature | How |
+|---|---|
+| GPS route following | Reads the roads and intersections from `worlds/city_route.wbt`, plans the shortest legal route with Dijkstra, steers with pure pursuit, and still changes lane around obstacles |
+| Blocked-road recovery | If no lane is free, it stops, waits 4 s, closes that road in its map, does a three-point turn and drives a detour |
+| Traffic lights | A second camera reads the light for the car's own manoeuvre (straight/right or the left-turn arrow). The car stops on red and goes on green |
+
+```bash
+cd 7_route_planning
+ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py
+```
+
+Demo: [`demo/route_blocked_road_light.mp4`](demo/route_blocked_road_light.mp4).
+
+---
+
 ## Project Structure
 
 ```
@@ -314,8 +349,22 @@ Self-Driving-Car-Using-AI/
 │   ├── utils.py
 │   └── driving_inputs.py
 │
+├── 6_lane_follow_obstacle_avoidance/
+│   ├── lane_follow_avoid.py
+│   └── README.md
+│
+├── 7_route_planning/
+│   ├── route_driver.py
+│   ├── road_map.py
+│   ├── traffic_light.py
+│   └── README.md
+│
+├── tools/                      # headless test runner + evaluator, test worlds
+├── demo/                       # recorded videos
+│
 ├── worlds/
 │   ├── city.wbt
+│   ├── city_route.wbt          # city.wbt + inertial unit, light camera, low LiDAR
 │   └── city_with_borders.wbt
 │
 └── LICENSE

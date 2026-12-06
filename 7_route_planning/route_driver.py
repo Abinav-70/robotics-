@@ -454,7 +454,8 @@ class RouteDriver:
                     wx, wy = p.point_at(near[k, 0], near[k, 1])
                     where = f" at ({wx:.1f}, {wy:.1f})"
                 self.set_state("AVOID", f"offset {self.target_offset:+.1f} m to pass an obstacle{where}")
-            elif abs(self.target_offset - self.lane_offset) < 0.1 and self.state == "AVOID":
+            elif (abs(self.target_offset - self.lane_offset) < 0.1 and abs(self.offset - self.lane_offset) < 0.3
+                  and self.state == "AVOID"):
                 self.set_state("FOLLOW", "back in lane")
         if self.state == "RED_LIGHT" and not red_first and free_offset is None:
             self.set_state("BLOCKED", "light is green but the road is blocked")
