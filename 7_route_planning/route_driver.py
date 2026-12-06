@@ -71,7 +71,7 @@ LOOKAHEAD = 30.0             # m checked ahead of the bumper
 MIN_HITS = 3                 # LiDAR frames a grid cell must be seen in to count
 MEMORY_TIME = 4.0            # s, remember LiDAR points (to drive past what is now beside us)
 STOP_GAP = 6.0               # m left between bumper and an obstacle we cannot pass
-OFFSET_RATE = 0.12           # m of sideways shift per metre driven (smooth lane change)
+OFFSET_RATE = 0.16           # m of sideways shift per metre driven (smooth lane change)
 OFFSET_HOLD = 2.0            # s to keep a chosen lane offset while it stays free (no flip-flop)
 
 # Blocked road recovery
@@ -426,8 +426,12 @@ class RouteDriver:
         lw = self.path.lane_width
         s_front = s_car + FRONT
         in_junction = self.path.road_map.lanes[self.path.lane_ids[self.idx]].is_connector
-        # (offset, cost): own inner lane, own outer lane, then the other side of the road
-        candidates = [(-lw / 2, 0.0), (-1.5 * lw, 1.0)]
+        # (offset, cost): own inner lane; a small nudge of 1-2 m within our side of the
+        # road (enough for a cone, and quick: about 10 m of driving); own outer lane;
+        # then the other side of the road
+        own = -lw / 2
+        candidates = [(own, 0.0), (own - 1.0, 0.3), (own + 1.0, 0.4), (own - 2.0, 0.6),
+                      (-1.5 * lw, 1.0)]
         if not in_junction:
             candidates += [(lw / 2, 4.0), (1.5 * lw, 5.0)]
         best = None

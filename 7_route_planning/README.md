@@ -165,8 +165,8 @@ driving can be tested without a person at the keyboard.
   beside the car. A cell counts only after 3 hits, and a lone beam with no neighbour at a
   similar distance is ignored. Both filters remove stray returns.
 - Points are expressed as (distance along the route, offset across it). For each
-  candidate offset (own lane, own outer lane, and outside intersections the two lanes of
-  the other side), the car checks two things: is the strip ahead free, and is the strip
+  candidate offset (own lane, a 1–2 m nudge within our side of the road, own outer lane,
+  and outside intersections the two lanes of the other side), the car checks two things: is the strip ahead free, and is the strip
   it would sweep through while moving over free? The sweep check uses the lane-change
   rate, so it knows where the car will be when it reaches each point.
 - No free offset → slow down and stop 6 m before the obstacle (`BLOCKED`).
