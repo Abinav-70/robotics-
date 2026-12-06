@@ -16,5 +16,5 @@ EXTRA=""; [ "$MODE" = fast ] && EXTRA="--no-rendering --minimize"; [ "$MODE" = f
 $WEBOTS_HOME/webots --mode=$MODE --batch --stdout --stderr $EXTRA "$WORLD" > "$LOG.webots" 2>&1 &
 WPID=$!
 wait $CPID; [ -n "$EPID" ] && wait $EPID; sleep 2; kill $WPID 2>/dev/null; wait $WPID 2>/dev/null
-grep -hE '^t=|DONE|Traceback|Error:' "$LOG" | grep -vE 'USER|libdriver|libautomobile'
+grep -hE '^t=|^\[|DONE|Traceback|Error' "$LOG" | grep -vE 'USER|libdriver|libautomobile'
 [ -n "$EPID" ] && grep -h -A30 'EVAL\|Traceback' "$LOG.eval" | grep -v USER
