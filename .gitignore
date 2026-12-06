@@ -31,3 +31,4 @@ models/*.h5
 5_behavioural_coloning/dataset/
 3_road_sign_classification/original_dataset/
 3_road_sign_classification/modified_dataset/
+*.wbproj
