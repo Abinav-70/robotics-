@@ -54,6 +54,9 @@ def chase_camera(src, pose, back=16.0, height=10.5, pitch_deg=28.0):
 
 def main():
     base = open(BASE, encoding="utf-8").read()
+    # tests start the driver from outside Webots (tools/run_sim.sh), so the car is <extern> here
+    assert base.count('controller "route_driver"') == 1, "car controller not found in city_route.wbt"
+    base = base.replace('controller "route_driver"', 'controller "<extern>"')
     if not base.endswith("\n"):
         base += "\n"
     made = {}

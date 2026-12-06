@@ -285,6 +285,8 @@ Input (64×128×3)
 One controller (`lane_follow_avoid.py`) that follows the yellow line with the camera and a PID
 (Module 2) and steers around obstacles found by the LiDAR (Module 4). States: follow lane,
 avoid, emergency stop, line lost. Demo: [`demo/lap_lane_follow_avoid.mp4`](demo/lap_lane_follow_avoid.mp4).
+Open `worlds/city.wbt` in Webots and press Play: the car's controller is `lane_follow_avoid`
+(in `controllers/lane_follow_avoid/`).
 
 ---
 
@@ -301,10 +303,13 @@ The car drives in its right-hand lane wherever **you** tell it, instead of just 
 | Blocked-road recovery | If no lane is free, it stops, waits 4 s, closes that road in its map, does a three-point turn and drives a detour |
 | Traffic lights | A second camera reads the light for the car's own manoeuvre (straight/right or the left-turn arrow). The car stops on red and goes on green |
 
+Open `worlds/city_route.wbt` in Webots and press Play: the car's controller is
+`route_driver` (in `controllers/route_driver/`, which runs `7_route_planning/route_driver.py`).
+To give it points to visit, start it from a terminal instead (controller set to `<extern>`):
+
 ```bash
 cd 7_route_planning
-$WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py                          # keyboard
-ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py    # points
+ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py
 ```
 
 Demo: [`demo/route_blocked_road_light.mp4`](demo/route_blocked_road_light.mp4).
@@ -361,12 +366,16 @@ Self-Driving-Car-Using-AI/
 │   ├── traffic_light.py
 │   └── README.md
 │
+├── controllers/                # what Webots lists in the controller field
+│   ├── lane_follow_avoid/      # launcher -> 6_lane_follow_obstacle_avoidance/
+│   └── route_driver/           # launcher -> 7_route_planning/
+│
 ├── tools/                      # headless test runner + evaluator, test worlds
 ├── demo/                       # recorded videos
 │
 ├── worlds/
-│   ├── city.wbt
-│   ├── city_route.wbt          # city.wbt + inertial unit, light camera, low LiDAR
+│   ├── city.wbt                # controller: lane_follow_avoid
+│   ├── city_route.wbt          # controller: route_driver; city.wbt + inertial unit, light camera, low LiDAR
 │   └── city_with_borders.wbt
 │
 └── LICENSE

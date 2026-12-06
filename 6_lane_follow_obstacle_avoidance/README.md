@@ -20,19 +20,22 @@ shows the state: green = follow lane, orange = avoid, red = stop.
 
 ## Run it
 
-The car's `controller` field in the world is `<extern>`, so the script runs outside Webots:
-
 1. Install Webots R2025a (https://cyberbotics.com) and the Python packages:
    `pip install numpy opencv-python`
 2. Open `worlds/city.wbt` in Webots.
-3. From this folder run the Webots launcher, which sets up the Python paths for you:
-   - Linux/macOS: `$WEBOTS_HOME/webots-controller --robot-name=vehicle lane_follow_avoid.py`
-   - Windows: `"C:\Program Files\Webots\msys64\mingw64\bin\webots-controller.exe" --robot-name=vehicle lane_follow_avoid.py`
-4. Press Play in Webots.
+3. Press Play.
 
-Alternative: in the scene tree select `BmwX5 "vehicle"`, change `controller` from
-`<extern>` to a controller folder that contains this script (the folder and the
-`.py` file must have the same name, e.g. `controllers/lane_follow_avoid/lane_follow_avoid.py`).
+The car's `controller` field is already set to **`lane_follow_avoid`**. Webots finds it in
+`controllers/lane_follow_avoid/lane_follow_avoid.py`, a small launcher that runs this
+folder's `lane_follow_avoid.py` (edit that file, not the launcher). To pick it by hand: in
+the scene tree open `BmwX5 "vehicle"`, click `controller`, then **Select...** and choose
+`lane_follow_avoid`. If Webots says it cannot find `numpy` or `cv2`, point
+**Tools > Preferences > Python command** at the Python you installed them into.
+
+**From a terminal instead:** set the `controller` field to `<extern>`, press Play, then from
+this folder run
+- Linux/macOS: `$WEBOTS_HOME/webots-controller --robot-name=vehicle lane_follow_avoid.py`
+- Windows: `"C:\Program Files\Webots\msys64\mingw64\bin\webots-controller.exe" --robot-name=vehicle lane_follow_avoid.py`
 
 ## Tuning knobs (top of the file)
 

@@ -39,14 +39,21 @@ This one:
 
 ## Run it
 
-The car's `controller` field is `<extern>`, so the script runs outside Webots:
-
 1. Install Webots R2025a and the Python packages: `pip install numpy opencv-python`
 2. Open `worlds/city_route.wbt` in Webots.
-3. From this folder run:
-   - Linux/macOS: `$WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py`
-   - Windows: `"C:\Program Files\Webots\msys64\mingw64\bin\webots-controller.exe" --robot-name=vehicle route_driver.py`
-4. Press Play. The car starts driving straight on.
+3. Press Play. The car starts driving straight on.
+
+The car's `controller` field is already set to **`route_driver`**. Webots finds it in
+`controllers/route_driver/route_driver.py`, a small launcher that runs
+`7_route_planning/route_driver.py` (edit that file, not the launcher). To pick it by hand:
+in the scene tree open `BmwX5 "vehicle"`, click `controller`, then **Select...** and choose
+`route_driver`. If Webots says it cannot find `numpy` or `cv2`, point
+**Tools > Preferences > Python command** at the Python you installed them into.
+
+**From a terminal instead** (handy for the `ROUTE` and other options below): set the
+`controller` field to `<extern>`, press Play, then from this folder run
+- Linux/macOS: `$WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py`
+- Windows: `"C:\Program Files\Webots\msys64\mingw64\bin\webots-controller.exe" --robot-name=vehicle route_driver.py`
 
 ### Steer it with the keyboard (default)
 
@@ -83,7 +90,17 @@ to the nearest road and the planner chooses the roads and turns in between.
 ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_driver.py
 ```
 
-On Windows (PowerShell): `$env:ROUTE="45,-20;-104,0"` before the command.
+On Windows (PowerShell): `$env:ROUTE="45,-20;-104,0"` before the command. This uses the
+terminal (`<extern>`) way of starting the driver described above. To keep the `route_driver`
+controller instead, create `controllers/route_driver/runtime.ini` containing
+
+```ini
+[environment variables]
+ROUTE = "45,-20;-104,0"
+```
+
+(keep the quotes: without them `;` starts a comment) and delete the file again to go
+back to keyboard driving.
 
 To find coordinates, click a spot on the road in Webots and read its position, or use
 the road ends printed by `python road_map.py`.
