@@ -32,7 +32,7 @@ wherever it went. This one:
 | `route_driver.py` | The controller: localisation, obstacle handling, state machine, steering and speed |
 | `road_map.py` | Reads `StraightRoadSegment`, `CurvedRoadSegment` and `RoadIntersection` nodes from the world file, builds the lanes and the turns through each intersection, and plans routes with Dijkstra |
 | `traffic_light.py` | Finds lit traffic-light lamps in a camera image (bright, saturated, small, inside a dark housing) |
-| `../worlds/city_route.wbt` | `city.wbt` plus an inertial unit and a forward camera `tl_camera` for the lights |
+| `../worlds/city_route.wbt` | `city.wbt` plus an inertial unit, a forward camera `tl_camera` for the lights, and the LiDAR mounted lower (see below) |
 
 ## Run it
 
@@ -84,7 +84,7 @@ hit any of them. Run these from the repository root:
 | Long route, 614 m | `ROUTE="45,-20;-104,0" tools/run_sim.sh $PWD/tools/worlds/route_eval.wbt $PWD/7_route_planning/route_driver.py 190 /tmp/long.log` | Avoids 3 barrels with 0 hits, stops at a red light, drives on at green, arrives |
 | Traffic light, straight | `ROUTE="45,-10" tools/run_sim.sh $PWD/tools/worlds/route_eval_s4.wbt $PWD/7_route_planning/route_driver.py 35 /tmp/light.log` | Stops at red at 6 s, goes when green at 11 s |
 | Traffic light, left turn | `ROUTE="10,-42" tools/run_sim.sh $PWD/tools/worlds/route_eval_s4.wbt $PWD/7_route_planning/route_driver.py 50 /tmp/left.log` | Waits for the green left-turn arrow (about 35 s) |
-| Blocked road | `ROUTE="-48,12" tools/run_sim.sh $PWD/tools/worlds/route_eval_s7.wbt $PWD/7_route_planning/route_driver.py 150 /tmp/blocked.log` | Light on road(7), left turn into coned-off road(8) → BLOCKED → U-turn → detour → arrives |
+| Blocked road | `ROUTE="-48,12" tools/run_sim.sh $PWD/tools/worlds/route_eval_s7.wbt $PWD/7_route_planning/route_driver.py 120 /tmp/blocked.log` | Turns left into road(8), which is closed by cones → stops 6 m before them → after 4 s, U-turn → 280 m detour (with a red light on the way) → arrives at 77 s, 0 hits |
 
 ## How it works
 
@@ -103,6 +103,10 @@ hit any of them. Run these from the repository root:
   whether that approach has a traffic light.
 
 ### Obstacles (`route_driver.py`)
+- In `city.wbt` the LiDAR sits on top of the bumper, about 0.85 m above the road. Traffic
+  cones are only 0.47 m tall, so it looked straight over them. In `city_route.wbt` it is
+  mounted about 0.3 m above the road and scans every 0.5° instead of every 1°, so a
+  thin cone gets at least two beams.
 - LiDAR points are turned into world coordinates and kept for 4 s in a 30 cm grid, so
   the car still knows about a barrel after it has passed out of the LiDAR's view and is
   beside the car. A cell counts only after 3 hits, and a lone beam with no neighbour at a
