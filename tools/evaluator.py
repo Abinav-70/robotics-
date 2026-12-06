@@ -25,7 +25,8 @@ rec_from = float(os.environ.get("RECORD_FROM", "-1")); rec_to = float(os.environ
 recording = False
 while sup.step(ts) != -1:
     if rec_from >= 0 and recording is False and sup.getTime() >= rec_from:
-        sup.movieStartRecording(os.environ["MOVIE_OUT"], 960, 540, 0, 90, 1, False); recording = True
+        speed = int(os.environ.get("MOVIE_SPEED", "1"))      # 2 = video plays twice as fast
+        sup.movieStartRecording(os.environ["MOVIE_OUT"], 960, 540, 0, 90, speed, False); recording = True
     if recording is True and sup.getTime() >= rec_to:
         sup.movieStopRecording(); recording = None
         while not sup.movieIsReady(): sup.step(ts)
