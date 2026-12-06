@@ -68,12 +68,16 @@ Click once in the 3D view of Webots so it receives the keys, then while the car 
 | Space | **stop** / drive on |
 
 - The choice is for the next intersection ahead. When the car has taken it, the choice
-  goes back to straight. The console prints `next turn: LEFT at the next intersection`,
-  and the display shows `NEXT: LEFT`.
-- If you press when the car is less than about 4 m (or 1 s) from the intersection, or
-  already in it, the choice is used at the intersection after that one.
-- If the turn is not possible there, or the road is closed, the car goes straight, or
-  else right, or else left, and tells you so.
+  goes back to straight. The console prints which intersection and how far, e.g.
+  `next turn: LEFT at road intersection(1), 44 m ahead`, and the display shows `NEXT: LEFT`.
+- You can change the turn while the car waits at a red light, right up to the line.
+- While driving, a press in the last 4 m (or 1 s) before the intersection, or inside it,
+  is too late for that one: the console says `too close to ... to change the turn` and the
+  choice is used at the intersection after it.
+- If the turn does not exist there, or the car already found that road closed (it
+  remembers), it goes straight, or else right, or else left, and the console says why, e.g.
+  `cannot turn left at road intersection(1): the road to the left was found closed earlier; going straight`.
+  A closed road it has not seen yet: it turns in, finds the cones, and turns around.
 - Obstacles, traffic lights and blocked roads are handled the same way as in route mode.
   A blocked road makes the car turn around and carry on.
 
