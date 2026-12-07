@@ -313,6 +313,7 @@ ROUTE="45,-20;-104,0" $WEBOTS_HOME/webots-controller --robot-name=vehicle route_
 ```
 
 Demo: [`demo/route_blocked_road_light.mp4`](demo/route_blocked_road_light.mp4).
+Ideal case vs. real-world case on the same trip: [`demo/ideal_case_no_obstacles.mp4`](demo/ideal_case_no_obstacles.mp4) and [`demo/obstacle_case_replanning.mp4`](demo/obstacle_case_replanning.mp4).
 
 ---
 

@@ -9,6 +9,7 @@ for recording videos. Edit city_route.wbt, then run this script.
 
 import math
 import os
+import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.join(HERE, "..", "worlds", "city_route.wbt")
@@ -25,6 +26,11 @@ WORLDS = {
     "route_eval_s7.wbt": (26.1, 41.9, 2.618),      # end of road(6), heading for road(7) and int(1)
 }
 VIDEO = {"route_video_s7.wbt": "route_eval_s7.wbt"}   # same start + chase camera
+# same as the video world, with every barrel and cone (and the closed road) removed (the "ideal" drive)
+CLEAR = {"route_video_s7_clear.wbt": "route_video_s7.wbt"}
+OBSTACLES = ("OilBarrel {", "TrafficCone {")
+# the sign standing in the middle of the closed road(8), part of the cone line
+ROAD_SIGN = "  translation -45.1363 34.6769 "
 
 
 def with_pose(src, pose):
@@ -52,6 +58,21 @@ def chase_camera(src, pose, back=16.0, height=10.5, pitch_deg=28.0):
     return src[:i] + vp + src[src.index("}", i):]
 
 
+def without_obstacles(src):
+    """Drop every top-level OilBarrel and TrafficCone node and the sign on the closed road."""
+    out, skip = [], False
+    lines = src.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if not skip and (line.startswith(OBSTACLES) or
+                         (line.startswith("OrderSign {") and lines[i + 1].startswith(ROAD_SIGN))):
+            skip = True
+        if not skip:
+            out.append(line)
+        elif line.rstrip("\n") == "}":
+            skip = False
+    return "".join(out)
+
+
 def main():
     base = open(BASE, encoding="utf-8").read()
     # tests start the driver from outside Webots (tools/run_sim.sh), so the car is <extern> here
@@ -64,10 +85,18 @@ def main():
         made[name] = with_pose(base, pose) + EVALUATOR
     for name, source in VIDEO.items():
         made[name] = chase_camera(made[source], WORLDS[source])
+    for name, source in CLEAR.items():
+        made[name] = without_obstacles(made[source])
     for name, text in made.items():
         with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
             f.write(text)
         print("wrote", os.path.join("tools", "worlds", name))
+    # Webots keeps the overlay layout of a world (camera window hidden, small display) in a
+    # hidden .wbproj file next to it: give the obstacle-free video world the same layout
+    for name, source in CLEAR.items():
+        view = os.path.join(OUT, "." + source.replace(".wbt", ".wbproj"))
+        if os.path.exists(view):
+            shutil.copyfile(view, os.path.join(OUT, "." + name.replace(".wbt", ".wbproj")))
 
 
 if __name__ == "__main__":

@@ -139,6 +139,35 @@ ROUTE="-48,12" RECORD_FROM=0.5 RECORD_TO=86 MOVIE_SPEED=2 MOVIE_OUT=$PWD/demo/ro
   tools/run_sim.sh $PWD/tools/worlds/route_video_s7.wbt $PWD/7_route_planning/route_driver.py 88 /tmp/video.log fastview
 ```
 
+### Ideal case vs. real-world case
+
+Two videos of the same trip (same start, same goal `-48,12`):
+
+| Video | World | What happens |
+|---|---|---|
+| [`../demo/ideal_case_no_obstacles.mp4`](../demo/ideal_case_no_obstacles.mp4) (1× speed) | `route_video_s7_clear.wbt`: every barrel and cone and the closed road removed | Plans 95 m, stops 1 s at a red light, stays in its lane the whole way (no lane change, no new route) and arrives after 20.9 s |
+| [`../demo/obstacle_case_replanning.mp4`](../demo/obstacle_case_replanning.mp4) (2× speed) | `route_video_s7.wbt`: the normal city | Steers 1.7 m around a barrel, finds road(8) closed, waits 4 s, plans a 279 m detour, makes a three-point turn, stops at a second red light, passes a cone and arrives after 83.9 s with 0 hits |
+
+The caption bar shows the simulated time and the car's current action, taken from the
+driver's console log. Record them (from the repository root) with:
+
+```bash
+ROUTE="-48,12" RECORD_FROM=0.5 RECORD_TO=24 MOVIE_SPEED=1 MOVIE_OUT=$PWD/demo/ideal.mp4 \
+  tools/run_sim.sh $PWD/tools/worlds/route_video_s7_clear.wbt $PWD/7_route_planning/route_driver.py 26 /tmp/ideal.log fastview
+ROUTE="-48,12" RECORD_FROM=0.5 RECORD_TO=86 MOVIE_SPEED=2 MOVIE_OUT=$PWD/demo/obstacles.mp4 \
+  tools/run_sim.sh $PWD/tools/worlds/route_video_s7.wbt $PWD/7_route_planning/route_driver.py 88 /tmp/obstacles.log fastview
+```
+
+Then add the caption bar (time and action from the log; arguments: input, output, log,
+`RECORD_FROM`, `MOVIE_SPEED`, title colour, title, right-hand note):
+
+```bash
+python tools/caption_video.py demo/ideal.mp4 demo/ideal_case_no_obstacles.mp4 /tmp/ideal.log 0.5 1 "#7CE0A0" \
+  "IDEAL CASE: nothing in the way" "same route, no obstacles · 1x speed"
+python tools/caption_video.py demo/obstacles.mp4 demo/obstacle_case_replanning.mp4 /tmp/obstacles.log 0.5 2 "#F0A36B" \
+  "REAL-WORLD CASE: obstacles and a closed road" "same route · 2x speed"
+```
+
 ## Test scenarios
 
 `tools/run_sim.sh` runs Webots headless with `tools/evaluator.py`. The evaluator is a
