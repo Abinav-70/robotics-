@@ -117,7 +117,7 @@ def vt(t):
 # key pressed: a key cap at the top centre for 1.6 s of video
 for i, (t, sym, label) in enumerate(keys):
     a, b = vt(t), vt(t) + 1.6
-    w = 190 if sym == "SPACE" else 118
+    w = 190 if sym == "SPACE" else 150 if len(label) > 8 else 118     # room for "TURN AROUND"
     on = f"enable='between(t,{a:.2f},{b:.2f})'"
     filters += [f"drawbox=x=(iw-{w})/2:y=18:w={w}:h=118:color=white@0.93:t=fill:{on}",
                 f"drawbox=x=(iw-{w})/2:y=18:w={w}:h=118:color=0xF0A36B:t=4:{on}",
