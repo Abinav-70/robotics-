@@ -70,6 +70,8 @@ Click once in the 3D view of Webots so it receives the keys, then while the car 
 - The choice is for the next intersection ahead. When the car has taken it, the choice
   goes back to straight. The console prints which intersection and how far, e.g.
   `next turn: LEFT at road intersection(1), 44 m ahead`, and the display shows `NEXT: LEFT`.
+  Pressing the turn that is already chosen (e.g. ↑ when it is already straight) prints the
+  same line, so every press gets an answer.
 - You can change the turn while the car waits at a red light, right up to the line.
 - While driving, a press in the last 4 m (or 1 s) before the intersection, or inside it,
   is too late for that one: the console says `too close to ... to change the turn` and the
@@ -166,6 +168,27 @@ python tools/caption_video.py demo/ideal.mp4 demo/ideal_case_no_obstacles.mp4 /t
   "IDEAL CASE: nothing in the way" "same route, no obstacles · 1x speed"
 python tools/caption_video.py demo/obstacles.mp4 demo/obstacle_case_replanning.mp4 /tmp/obstacles.log 0.5 2 "#F0A36B" \
   "REAL-WORLD CASE: obstacles and a closed road" "same route · 2x speed"
+```
+
+### Keyboard control video
+
+[`../demo/keyboard_control_keys.mp4`](../demo/keyboard_control_keys.mp4) (2× speed) shows every key.
+Each key press pops up as a key symbol at the top, and the top-right corner shows the turn
+chosen for the next intersection:
+
+| Time | Key | What the car does |
+|---|---|---|
+| 1 s | → | turns right at intersection(1) (after waiting for its red light) |
+| 16 s, 19 s | Space, Space | stops, then drives on |
+| 21 s | ↓ | three-point turn right there |
+| 38 s | ← | turns left at intersection(1), back the way it came |
+| 52 s | ↑ | goes straight through the big crossroads |
+
+```bash
+KEY_SCRIPT="1:right;16:space;19:space;21:down;38:left;52:up" RECORD_FROM=0.5 RECORD_TO=71 MOVIE_SPEED=2 \
+  MOVIE_OUT=$PWD/demo/keys.mp4 tools/run_sim.sh $PWD/tools/worlds/route_video_s7.wbt $PWD/7_route_planning/route_driver.py 73 /tmp/keys.log fastview
+python tools/caption_video.py demo/keys.mp4 demo/keyboard_control_keys.mp4 /tmp/keys.log 0.5 2 "#9CC3FF" \
+  "KEYBOARD CONTROL: ← → ↑ ↓ SPACE" "keys pressed during the drive · 2x speed"
 ```
 
 ## Test scenarios

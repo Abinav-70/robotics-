@@ -277,7 +277,15 @@ class RouteDriver:
                 path = self.plan_keys(x, y, wrap(yaw + math.pi))
                 if path is not None:
                     self.start_uturn(path, x, y, "you asked to turn around")
-            elif key != self.next_turn or not self.turn_for_upcoming:
+            elif key == self.next_turn and self.turn_for_upcoming:
+                # already chosen: nothing to re-plan, but confirm it so the key is not ignored silently
+                entries = [e for e in self.path.intersection_entries if e["s"] > s_front - 1.0]
+                if entries:
+                    self.event(f"next turn: {key.upper()} at {entries[0]['intersection']}, "
+                               f"{entries[0]['s'] - s_front:.0f} m ahead")
+                else:
+                    self.event(f"next turn: {key.upper()} at the next intersection")
+            else:
                 self.next_turn = key
                 committed = self.replan_keys(x, y, s_front, v)
                 self.turn_for_upcoming = committed is None
